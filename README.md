@@ -8,8 +8,11 @@ la partita finisce quando la curva si scioglie.
 
 - `src/level.ts`: logica pura (generazione dei livelli con seme, folla su reticolo esagonale, porte, ostacoli con
   tetto alle vittime, scontri, arbitro, gradoni, autopilota). Gira senza grafica: `bun run sim`.
-- `src/fans.ts`: ultras in vinile, un'unica geometria instanziata; corsa, tifo e colori della squadra nel vertex
-  shader (migliaia di omini in una draw call).
+- `src/mathgen.ts`: i conti sulle porte, dal banale (3+4) al tosto (2⁶−7×8), sempre verificati.
+- `src/human.ts`: la persona fatta in codice (faccia, vestiti, capelli) con uno scheletro rigido: anche, ginocchia,
+  spalle, gomiti, petto, testa.
+- `src/fans.ts`: ultras instanziati, corsa, pose da tifo, vestiti e colori della squadra nel vertex shader (migliaia
+  di persone in poche draw call, due livelli di dettaglio).
 - `src/stadium.ts`: stadio di notte (spalti con pubblico a cartoncini animati, fari, LED a bordo pista), porte,
   ostacoli, arbitro gigante, gradoni coi moltiplicatori.
 - `src/fx.ts`: coriandoli, fumogeni, scintille, fuochi d'artificio.
