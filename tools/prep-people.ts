@@ -27,7 +27,9 @@ export const CLIPS = ["Idle_Loop", "Jog_Fwd_Loop", "Dance_Loop", "Jump_Loop", "P
 // clip costruite qui: una clip di base (gambe, respiro) con le braccia puntate a mano. Le direzioni sono nello spazio
 // del modello (y su, +z davanti); R = lato destro del personaggio, L = sinistro (segni presi dallo scheletro).
 type Aim = (bone: string, child: string, dir: [number, number, number]) => void;
-type Synth = { name: string; base: string; dur: number; loop: boolean; fn: (u: number, aim: Aim, R: number) => number };
+// roll: gira l'osso sul suo asse finché il cartellino (piatto, faccia +z nel bind) guarda nella direzione data
+type Roll = (bone: string, child: string, face: [number, number, number]) => void;
+type Synth = { name: string; base: string; dur: number; loop: boolean; fn: (u: number, aim: Aim, R: number, roll: Roll) => number };
 const TAU = Math.PI * 2;
 const SYNTH: Synth[] = [
   {
@@ -85,12 +87,16 @@ const SYNTH: Synth[] = [
     base: "Idle_Loop",
     dur: 2.5,
     loop: true,
-    fn: (u, aim, R) => {
+    fn: (u, aim, R, roll) => {
       const s = Math.sin(TAU * u * 2);
-      aim("upperarm_r", "lowerarm_r", [R * 0.12, 1, 0.12 + 0.05 * s]);
-      aim("lowerarm_r", "hand_r", [R * 0.05, 1, 0.2]);
-      aim("upperarm_l", "lowerarm_l", [-R * 0.35, 0.05 + 0.08 * s, 1]);
-      aim("lowerarm_l", "hand_l", [-R * 0.25, 0.1 + 0.08 * s, 1]);
+      // destra tesa in alto col cartellino girato verso chi guarda
+      aim("upperarm_r", "lowerarm_r", [R * 0.18, 1, 0.1 + 0.04 * s]);
+      aim("lowerarm_r", "hand_r", [R * 0.1, 1, 0.14 + 0.04 * s]);
+      aim("hand_r", "middle_01_r", [R * 0.08, 1, 0.12]);
+      roll("hand_r", "middle_01_r", [0, 0.1, 1]);
+      // sinistra sul fianco: gomito in fuori, mano sull'anca
+      aim("upperarm_l", "lowerarm_l", [-R * 0.62, -0.75, -0.2]);
+      aim("lowerarm_l", "hand_l", [R * 0.45, -0.55, 0.35]);
       return 0;
     },
   },
@@ -100,7 +106,7 @@ const SYNTH: Synth[] = [
     base: "Idle_Loop",
     dur: 0.7,
     loop: false,
-    fn: (u, aim, R) => {
+    fn: (u, aim, R, roll) => {
       const k = u < 0.3 ? u / 0.3 : 1;
       const e = 1 - Math.pow(1 - k, 3);
       const up: [number, number, number] = [R * 0.12, 1, -0.1];
@@ -108,8 +114,10 @@ const SYNTH: Synth[] = [
       const d = up.map((x, i) => x + (dn[i] - x) * e) as [number, number, number];
       aim("upperarm_r", "lowerarm_r", d);
       aim("lowerarm_r", "hand_r", [d[0], d[1] - 0.2 * e, d[2]]);
-      aim("upperarm_l", "lowerarm_l", [-R * 0.6, -0.6, 0.4]);
-      aim("lowerarm_l", "hand_l", [-R * 0.3, -0.3, 0.8]);
+      aim("hand_r", "middle_01_r", [d[0], d[1] - 0.2 * e, d[2]]);
+      roll("hand_r", "middle_01_r", [0, 0.6, 1]);
+      aim("upperarm_l", "lowerarm_l", [-R * 0.45, -0.85, -0.12]);
+      aim("lowerarm_l", "hand_l", [R * 0.55, -0.25, 0.3]);
       return 0;
     },
   },
@@ -291,8 +299,6 @@ function body(file: string, meshes: { name: string; kind: "body" | "eyes" | "bro
         else if (/^hand|^index|^middle|^ring|^pinky|^thumb/.test(nm)) z = Z.HAND;
         else if (/^thigh|^calf/.test(nm)) z = Z.PANTS;
         else if (/^foot|^ball/.test(nm)) z = y < 0.025 ? Z.SOLE : Z.SHOE;
-        // la maglia arriva al collo davanti, non sale sulla gola
-        if (z === Z.TORSO && (nm === "spine_03" || /^clavicle/.test(nm)) && y > bindPos("neck_01").y - 0.02) z = Z.SKIN;
         zone.push(z);
       }
     } else if (m.kind === "eyes") {
@@ -343,6 +349,14 @@ function body(file: string, meshes: { name: string; kind: "body" | "eyes" | "bro
   const ncen = neck.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(neck.length || 1);
   const nd = neck.map((v) => Math.hypot(v.x - ncen.x, v.z - ncen.z)).sort((x, y) => x - y);
   const neckR = nd[Math.floor(nd.length * 0.6)] ?? 0.06;
+  // girocollo: la maglia copre le spalle, scopre solo il collo
+  for (let i = 0; i < nAll; i++) {
+    if (all.zone[i] !== Z.TORSO) continue;
+    const x = all.pos[i * 3];
+    const y = all.pos[i * 3 + 1];
+    const z = all.pos[i * 3 + 2];
+    if (y > nk.y - 0.015 && Math.hypot(x - ncen.x, z - ncen.z) < neckR + 0.012) all.zone[i] = Z.SKIN;
+  }
   if (process.env.DEBUG) console.log("misure", { hcen: hcen.toArray().map((x) => +x.toFixed(3)), hsz: hsz.toArray().map((x) => +x.toFixed(3)), ncen: ncen.toArray().map((x) => +x.toFixed(3)), neckR });
   // sciarpa (vari 9): anello stretto al collo + due code davanti, segue il petto
   const sp3 = J("spine_03");
@@ -372,8 +386,8 @@ function body(file: string, meshes: { name: string; kind: "body" | "eyes" | "bro
   // cartellino rosso dell'arbitro (vari 8), oltre la punta delle dita della destra
   const hr = bindPos("hand_r");
   const dir = Math.sign(hr.x - bindPos("lowerarm_r").x);
-  // due piani incrociati: si vede qualunque sia la rotazione della mano
-  for (const [sy, sz] of [[0.075, 0.012], [0.012, 0.075]]) {
+  // piatto, faccia +z: le pose dell'arbitro girano la mano perché guardi la camera
+  for (const [sy, sz] of [[0.075, 0.012]]) {
     const card = new THREE.BoxGeometry(0.11, sy, sz).translate(hr.x + dir * 0.2, hr.y + 0.01, hr.z + 0.02);
     pieces.push({ ...fromThree(card, J("hand_r"), Z.CARD, 8), keepLo: 1 });
   }
@@ -467,6 +481,28 @@ function bake(b: ReturnType<typeof body>, cl: THREE.AnimationClip[]) {
     o.quaternion.copy(qp.invert().multiply(qa));
     o.updateMatrixWorld(true);
   };
+  // normale del cartellino nello spazio locale di ogni osso (nel bind guarda +z)
+  const bindQ = new Map<string, THREE.Quaternion>();
+  for (const [name, ibm] of b.ib) {
+    const q = new THREE.Quaternion();
+    ibm.clone().invert().decompose(new THREE.Vector3(), q, new THREE.Vector3());
+    bindQ.set(name, q);
+  }
+  const roll: Roll = (bone, child, face) => {
+    const o = byName.get(bone)!;
+    o.getWorldPosition(va);
+    byName.get(child)!.getWorldPosition(vb);
+    const axis = vb.sub(va).normalize();
+    o.getWorldQuaternion(qa);
+    const localN = new THREE.Vector3(0, 0, 1).applyQuaternion(bindQ.get(bone)!.clone().invert());
+    const cur = localN.applyQuaternion(qa).projectOnPlane(axis).normalize();
+    const want = new THREE.Vector3(...face).projectOnPlane(axis).normalize();
+    const ang = Math.atan2(new THREE.Vector3().crossVectors(cur, want).dot(axis), cur.dot(want));
+    qa.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, ang));
+    o.parent!.getWorldQuaternion(qp);
+    o.quaternion.copy(qp.invert().multiply(qa));
+    o.updateMatrixWorld(true);
+  };
   const specs = [
     ...cl.map((c) => ({ name: c.name, base: c.name, dur: c.duration, loop: /_Loop$/.test(c.name), fn: null as Synth["fn"] | null })),
     ...SYNTH,
@@ -490,7 +526,7 @@ function bake(b: ReturnType<typeof body>, cl: THREE.AnimationClip[]) {
       const t = (f / n) * sp.dur;
       mixer.setTime(sp.fn ? t % c.duration : sp.loop && f === n ? c.duration - 1e-4 : t);
       root.updateMatrixWorld(true);
-      const y = sp.fn ? sp.fn(sp.loop && f === n ? 0 : f / n, aim, R) : 0;
+      const y = sp.fn ? sp.fn(sp.loop && f === n ? 0 : f / n, aim, R, roll) : 0;
       lift.makeTranslation(0, y, 0).multiply(norm);
       for (const name of keep) {
         m.multiplyMatrices(byName.get(name)!.matrixWorld, b.ib.get(name)!).premultiply(lift);
