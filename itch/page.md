@@ -1,6 +1,6 @@
 # Curva Pazza su itch.io
 
-Pagina: https://davide97g.itch.io/curva-pazza · build con `../tools/itch-push.sh curva-pazza` · ricetta della pagina in
+Pagina: https://davide97g.itch.io/curva-pazza (edit https://itch.io/game/edit/5500900, Draft) · build con `../tools/itch-push.sh curva-pazza` · ricetta della pagina in
 `../tools/itch-page-recipe.md`. Giorno nel calendario: da definire (il testo non dice il numero).
 
 ## Impostazioni
