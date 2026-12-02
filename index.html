@@ -67,6 +67,19 @@
       .right { justify-self: end; }
       #mute { pointer-events: auto; font-size: 12px; padding: 6px 10px; min-height: 36px; white-space: nowrap; }
 
+      /* lavagnetta della prossima porta: i due conti grandi, leggibili anche sul telefono */
+      #quiz { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 62px); translate: -50% 0; width: min(560px, calc(100vw - 24px)); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; pointer-events: none; z-index: 3; transition: opacity 0.2s, translate 0.2s; }
+      #quiz.off { opacity: 0; translate: -50% -12px; }
+      #quiz .opt { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 10px 12px; border-radius: 14px; background: rgba(28, 20, 64, 0.82); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); transition: background 0.15s, scale 0.15s; overflow: hidden; }
+      #quiz .opt.here { background: rgba(138, 92, 255, 0.95); scale: 1.05; box-shadow: 0 4px 0 var(--ink), 0 0 22px rgba(138, 92, 255, 0.8); }
+      #quiz .opt.good { background: #1fa865; }
+      #quiz .opt.bad { background: #d81e48; }
+      #quiz .sg { flex: none; width: 1.5em; height: 1.5em; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.2); font-family: "Lilita One", sans-serif; font-size: clamp(16px, 3.4vmin, 22px); line-height: 1; }
+      #quiz .ex { font-family: "Lilita One", sans-serif; font-size: clamp(20px, 5vmin, 38px); line-height: 1.05; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); white-space: nowrap; }
+      #quiz .eq { font-family: "Lilita One", sans-serif; font-size: clamp(16px, 3.6vmin, 26px); color: #fff; opacity: 0.9; white-space: nowrap; }
+      #quiz .t { position: absolute; left: 0; bottom: 0; height: 5px; width: 0; background: var(--sun); }
+      @media (max-width: 420px) { #quiz .ex { font-size: 22px; } #quiz { gap: 6px; } #quiz .opt { padding: 7px 6px 11px; gap: 5px; } }
+
       /* numeri sopra le folle */
       #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
       .cnt {
@@ -274,6 +287,10 @@
         <div id="prog"><i></i></div>
       </div>
       <div class="right"><button id="mute" type="button" aria-pressed="false">AUDIO ON</button></div>
+    </div>
+    <div id="quiz" class="off" aria-live="polite">
+      <div class="opt"><span class="sg"></span><span class="ex"></span><span class="eq"></span><i class="t"></i></div>
+      <div class="opt"><span class="sg"></span><span class="ex"></span><span class="eq"></span><i class="t"></i></div>
     </div>
     <div id="flash"></div>
     <div id="hypes"></div>

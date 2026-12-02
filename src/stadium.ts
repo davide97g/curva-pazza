@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { HALF, STEP_D, STEP_H, STEPS, STAIR_HALF, stepMult, opLabel, isGood, type LevelDef, type Gate, type Obstacle } from "./level";
+import { HALF, STEP_D, STEP_H, STEPS, STAIR_HALF, stepMult, sym, type LevelDef, type Gate, type Obstacle } from "./level";
 import { TEAMS } from "./fans";
 
 // Stadio di notte: cielo, prato, spalti pieni (cartoncini animati nello shader), torri dei fari,
@@ -463,20 +463,36 @@ function stairs(lv: LevelDef, team: number): THREE.Object3D {
 
 // ---------- porte ----------
 const gateTexCache = new Map<string, THREE.Texture>();
-function gateText(label: string) {
-  const hit = gateTexCache.get(label);
+// porta: segno in un tondo a sinistra, il conto grande accanto (si adatta alla larghezza)
+function gateText(sign: string, body: string) {
+  const key = sign + "|" + body;
+  const hit = gateTexCache.get(key);
   if (hit) return hit;
   const t = canvasTex(512, 256, (c) => {
-    c.font = `190px ${FONT}`;
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.lineWidth = 18;
-    c.strokeStyle = "rgba(10,12,30,0.85)";
-    c.strokeText(label, 256, 140);
+    c.lineJoin = "round";
+    // segno
+    c.fillStyle = "rgba(10,12,30,0.75)";
+    c.beginPath();
+    c.arc(62, 128, 50, 0, Math.PI * 2);
+    c.fill();
+    c.font = `92px ${FONT}`;
     c.fillStyle = "#ffffff";
-    c.fillText(label, 256, 140);
+    c.fillText(sign, 62, 134);
+    // conto
+    let size = 170;
+    c.font = `${size}px ${FONT}`;
+    const w = c.measureText(body).width;
+    if (w > 370) size = Math.floor((size * 370) / w);
+    c.font = `${size}px ${FONT}`;
+    c.lineWidth = Math.max(8, size / 10);
+    c.strokeStyle = "rgba(10,12,30,0.85)";
+    c.strokeText(body, 312, 140);
+    c.fillStyle = "#ffffff";
+    c.fillText(body, 312, 140);
   });
-  gateTexCache.set(label, t);
+  gateTexCache.set(key, t);
   return t;
 }
 
@@ -488,8 +504,7 @@ export function gateView(g: Gate): GateView {
   const postM = new THREE.MeshStandardMaterial({ color: 0xe9eefc, roughness: 0.25, metalness: 0.3 });
   for (let s = 0; s < 2; s++) {
     const o = g.opts[s];
-    const good = isGood(o);
-    const c = good ? 0x2a8cff : 0xff2d55;
+    const c = 0x8a5cff; // neutro: buona o cattiva si scopre solo passando
     const pm = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.55, transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false, side: THREE.DoubleSide });
     const w = HALF - 0.12;
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.5), pm);
@@ -497,7 +512,7 @@ export function gateView(g: Gate): GateView {
     p.position.set(cx, 1.45, 0);
     grp.add(p);
     panels.push(p);
-    const tm = new THREE.MeshBasicMaterial({ map: gateText(opLabel(o)), transparent: true, depthWrite: false, color: new THREE.Color(1.6, 1.6, 1.6) });
+    const tm = new THREE.MeshBasicMaterial({ map: gateText(sym(o), o.expr ?? String(o.v)), transparent: true, depthWrite: false, color: new THREE.Color(1.6, 1.6, 1.6) });
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.95, w * 0.475), tm);
     tx.position.set(cx, 1.5, 0.05);
     grp.add(tx);

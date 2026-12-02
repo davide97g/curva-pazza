@@ -1,3 +1,4 @@
+import { expr } from "./mathgen";
 // Logica pura della corsa, senza grafica: gira anche in `bun run sim`.
 // Asse: x di lato (±HALF), d = distanza lungo la pista (cresce andando avanti). Nel mondo 3D z = -d.
 
@@ -11,7 +12,7 @@ export const STEPS = 30;
 export const STAIR_HALF = 7;
 
 export type Op = "+" | "-" | "x" | "/";
-export type GateOpt = { op: Op; v: number };
+export type GateOpt = { op: Op; v: number; expr?: string }; // expr: il conto mostrato sulla porta (vale v)
 export type Gate = { d: number; opts: [GateOpt, GateOpt]; used: number }; // used: -1 no, 0 sinistra, 1 destra
 export type ObsKind = "spin" | "slide" | "ball";
 export type Obstacle = {
@@ -113,13 +114,17 @@ export const FRONT = new Float32Array(MAX + 1); // quanto sporgono in avanti i p
 }
 
 export function applyOp(n: number, o: GateOpt) {
-  if (o.op === "+") return Math.min(MAX, n + o.v);
+  if (o.op === "+") return Math.max(0, Math.min(MAX, n + o.v));
   if (o.op === "-") return Math.max(0, n - o.v);
   if (o.op === "x") return Math.min(MAX, n * o.v);
   return Math.floor(n / o.v);
 }
-export const opLabel = (o: GateOpt) => (o.op === "+" ? "+" : o.op === "-" ? "−" : o.op === "x" ? "×" : "÷") + o.v;
-export const isGood = (o: GateOpt) => o.op === "+" || o.op === "x";
+export const sym = (o: GateOpt) => (o.op === "+" ? "+" : o.op === "-" ? "−" : o.op === "x" ? "×" : "÷");
+// sulla porta: il conto, tra parentesi se è un'operazione
+export const opLabel = (o: GateOpt) => sym(o) + (!o.expr || /^\d+$/.test(o.expr) ? String(o.v) : `(${o.expr})`);
+// dopo il passaggio: il risultato
+export const opResult = (o: GateOpt) => (o.op === "+" && o.v < 0 ? "−" + -o.v : sym(o) + o.v);
+export const isGood = (o: GateOpt) => (o.op === "+" && o.v > 0) || o.op === "x";
 export const stepCap = (i: number) => 4 + i;
 export const stepMult = (i: number) => Math.round((1 + i * 0.25) * 100) / 100;
 export const stairY = (d: number, start: number) => {
@@ -139,6 +144,7 @@ function nice(v: number) {
 export function makeLevel(num: number, team: number, teams: number): LevelDef {
   const r = rng(num * 7919 + 1301);
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
+  const ri = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
   const hard = Math.min(1, (num - 1) / 10);
   let e = 1; // ultras attesi giocando bene
   let d = 20;
@@ -164,6 +170,7 @@ export function makeLevel(num: number, team: number, teams: number): LevelDef {
   };
 
   let sinceEnemy = 2;
+  let gi = 0;
   for (let b = 0; b < blocks; b++) {
     let kind: string;
     if (b < 2) kind = "gate";
@@ -177,12 +184,35 @@ export function makeLevel(num: number, team: number, teams: number): LevelDef {
     last = kind;
     sinceEnemy = kind === "enemy" ? 0 : kind === "gate" ? sinceEnemy + 1 : sinceEnemy;
     if (kind === "gate") {
-      const a = goodOpt(e);
-      // la prima coppia è sempre buona; poi una volta su tre due buone (scegli la migliore), altrimenti buona e cattiva
-      const bOpt = b === 0 || r() < 0.35 ? goodOpt(e) : badOpt(e);
+      // difficoltà dei conti: le prime due porte della partita banali, poi sale con le porte e coi livelli
+      let tier = num === 1 && gi < 2 ? 0 : Math.min(5, Math.floor(1 + (num - 1) * 0.6 + Math.max(0, gi - 2) / 3));
+      if (num > 1 && gi < 2) tier = Math.max(1, tier - 1);
+      gi++;
+      let a = goodOpt(e);
+      let bOpt: GateOpt;
+      const w = r();
+      if (tier === 0 || b === 0) bOpt = goodOpt(e);
+      else if (w < 0.5) {
+        // due porte buone con risultati vicini: bisogna fare il conto
+        const v = Math.max(4, Math.round(e * (0.4 + r() * 0.7) + 3 + r() * 6));
+        const dlt = Math.max(1, Math.round(v * (0.05 + r() * 0.2)));
+        a = { op: "+", v };
+        bOpt = { op: "+", v: r() < 0.5 || v - dlt < 2 ? v + dlt : v - dlt };
+      } else if (w < 0.72 && e < 300 && e >= 4) {
+        // + contro ×: dipende da quanti siete adesso
+        const x = e < 60 && r() < 0.5 ? 3 : 2;
+        a = { op: "x", v: x };
+        bOpt = { op: "+", v: Math.max(3, Math.round(e * (x - 1) * (0.75 + r() * 0.5))) };
+      } else if (tier >= 4 && r() < 0.4) {
+        // tranello: sembra un più, ma il conto è negativo
+        bOpt = { op: "+", v: -ri(2, 14) };
+      } else bOpt = badOpt(e);
       if (bOpt.op === a.op && bOpt.v === a.v) bOpt.v = a.op === "x" ? a.v + 1 : a.v + 5;
+      a.expr = expr(a.v, tier, r);
+      bOpt.expr = expr(bOpt.v, tier, r);
       const opts: [GateOpt, GateOpt] = r() < 0.5 ? [a, bOpt] : [bOpt, a];
       gates.push({ d, opts, used: -1 });
+      d += tier * 1.6; // conti difficili: un attimo in più per pensarci
       e = Math.max(applyOp(e, opts[0]), applyOp(e, opts[1]));
     } else if (kind === "obs") {
       const k = pick<ObsKind>(num < 2 ? ["slide", "spin"] : ["spin", "slide", "ball"]);

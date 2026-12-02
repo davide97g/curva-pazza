@@ -4,7 +4,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { makeLevel, Run, autopilot, HALF, MAX, STEP_D, STEP_H, STEPS, opLabel, FRONT, type Ev, type LevelDef } from "./level";
+import { makeLevel, Run, autopilot, HALF, MAX, STEP_D, STEP_H, STEPS, opResult, isGood, sym, FRONT, type Ev, type LevelDef } from "./level";
 import { Fans, TEAMS } from "./fans";
 import { Fx } from "./fx";
 import { sky, pitch, stands, floodlights, track, gateView, obstacleView, updateObstacle, referee, FONT, type Crowd, type Track, type GateView, type ObsView, type Ref } from "./stadium";
@@ -176,8 +176,18 @@ function handle(e: Ev) {
   switch (e.t) {
     case "gate": {
       const gv = gates.find((g) => g.gate === e.gate);
-      if (gv) gv.t = 0;
       const o = e.gate.opts[e.side];
+      revealQuiz(e.gate, e.side);
+      if (gv) {
+        gv.t = 0;
+        // ora si scopre: le due porte prendono il loro colore vero
+        gv.panels.forEach((p, i) => {
+          const m = p.material as THREE.MeshStandardMaterial;
+          const c = isGood(e.gate.opts[i]) ? 0x2ee88a : 0xff2d55;
+          m.color.setHex(c);
+          m.emissive.setHex(c);
+        });
+      }
       const good = e.after > e.before;
       const z = -e.d;
       const ex = (e.side === 0 ? -1 : 1) * (HALF / 2);
@@ -186,7 +196,8 @@ function handle(e: Ev) {
         fx.ring(e.x, 0.3, z, tmpC.set(0x6fd8ff), 30, 9);
         if (loud) {
           sfx.good(o.op === "x");
-          hype(opLabel(o) + "!", o.op === "x" && o.v >= 3 ? "mega" : o.op === "x" ? "" : "blue");
+          hype(opResult(o) + "!", o.op === "x" && o.v >= 3 ? "mega" : o.op === "x" ? "" : "blue");
+          if (o.expr && !/^\d+$/.test(o.expr)) hype(`${o.expr} = ${Math.abs(o.v)}`, "hype-small");
           flash(false);
           if (o.op === "x") {
             fovKick = 9;
@@ -198,7 +209,8 @@ function handle(e: Ev) {
         fx.ring(e.x, 0.3, z, tmpC.set(0xff2d55), 30, 9);
         if (loud) {
           sfx.bad();
-          hype(opLabel(o), "bad");
+          hype(opResult(o), "bad");
+          if (o.expr && !/^\d+$/.test(o.expr)) hype(`${o.expr} = ${o.v}`, "hype-small");
           flash(true);
           trauma = Math.max(trauma, 0.45);
         }
@@ -623,6 +635,55 @@ function placeCamera(dt: number) {
   rim.target.position.set(0, 0, cz);
 }
 
+// ---------- lavagnetta della prossima porta ----------
+const quiz = $("quiz");
+const qOpts = Array.from(quiz.querySelectorAll<HTMLElement>(".opt"));
+let quizGate: import("./level").Gate | null = null;
+let quizReveal = 0;
+function updateQuiz(dt: number) {
+  if (state !== "play" || attract) {
+    quiz.classList.add("off");
+    return;
+  }
+  if (quizReveal > 0) {
+    quizReveal -= dt;
+    if (quizReveal > 0) return;
+    quizGate = null;
+  }
+  const g = lv.gates.find((x) => x.used < 0 && x.d > run.cd - 0.5);
+  const dist = g ? g.d - run.cd : Infinity;
+  if (!g || dist > 62 || run.mode === "lost") {
+    quiz.classList.add("off");
+    return;
+  }
+  if (g !== quizGate) {
+    quizGate = g;
+    qOpts.forEach((el, i) => {
+      const o = g.opts[i];
+      el.className = "opt";
+      (el.querySelector(".sg") as HTMLElement).textContent = sym(o);
+      (el.querySelector(".ex") as HTMLElement).textContent = o.expr ?? String(o.v);
+      (el.querySelector(".eq") as HTMLElement).textContent = "";
+    });
+  }
+  quiz.classList.remove("off");
+  const side = run.cx < 0 ? 0 : 1;
+  qOpts.forEach((el, i) => {
+    el.classList.toggle("here", i === side);
+    (el.querySelector(".t") as HTMLElement).style.width = `${Math.max(0, Math.min(1, 1 - dist / 62)) * 100}%`;
+  });
+}
+function revealQuiz(gate: import("./level").Gate, side: number) {
+  if (attract || quizGate !== gate) return;
+  quizReveal = 0.9;
+  qOpts.forEach((el, i) => {
+    const o = gate.opts[i];
+    el.className = "opt " + (isGood(o) ? "good" : "bad") + (i === side ? " here" : "");
+    const simple = !o.expr || /^\d+$/.test(o.expr);
+    (el.querySelector(".eq") as HTMLElement).textContent = simple ? "" : "= " + (o.v < 0 ? "−" + -o.v : o.v);
+  });
+}
+
 // ---------- HUD ----------
 let shownScore = -1;
 function updateHud() {
@@ -950,6 +1011,7 @@ function frame(now: number) {
   if (!attract) setCrowd(run.n, hypeLevel);
   placeCamera(realDt);
   updateLabels();
+  updateQuiz(realDt);
   if (state !== "title") updateHud();
   composer.render();
 }
