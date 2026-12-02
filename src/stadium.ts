@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { HALF, STEP_D, STEP_H, STEPS, STAIR_HALF, stepMult, sym, type LevelDef, type Gate, type Obstacle } from "./level";
 import { TEAMS } from "./fans";
+import { humanParts, PIVOT, PARENT, B as HB, R as HR } from "./human";
 
 // Stadio di notte: cielo, prato, spalti pieni (cartoncini animati nello shader), torri dei fari,
 // pista con i LED a bordo, porte di vetro, ostacoli, gradoni finali e l'arbitro gigante.
@@ -656,72 +657,62 @@ export function updateObstacle(v: ObsView) {
 }
 
 // ---------- l'arbitro gigante ----------
-export type Ref = { grp: THREE.Group; armR: THREE.Group; armL: THREE.Group; body: THREE.Group; mats: THREE.MeshStandardMaterial[] };
+// La stessa persona degli ultras (human.ts) con la divisa da arbitro, fatta di gruppi-osso animati in JS.
+export type Ref = { grp: THREE.Group; bones: THREE.Group[]; mats: THREE.MeshStandardMaterial[] };
 export function referee(): Ref {
   const grp = new THREE.Group();
-  const body = new THREE.Group();
-  grp.add(body);
+  const bones = PIVOT.map(() => new THREE.Group());
+  bones.forEach((g, i) => {
+    const p = PIVOT[i];
+    const par = PARENT[i];
+    if (par < 0) {
+      g.position.set(p[0], p[1], p[2]);
+      grp.add(g);
+    } else {
+      const q = PIVOT[par];
+      g.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      bones[par].add(g);
+    }
+  });
   const mats: THREE.MeshStandardMaterial[] = [];
-  const mk = (c: number, r = 0.35) => {
-    const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, emissive: 0x000000 });
+  const mk = (c: number, rough: number, metal = 0) => {
+    const m = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal });
     mats.push(m);
     return m;
   };
-  const black = mk(0x16161c, 0.3);
-  const skin = mk(0xf0b48c, 0.45);
-  const white = mk(0xf4f4f6, 0.3);
-  const red = mk(0xff1f2d, 0.25);
-  const yellow = mk(0xffd400, 0.3);
-  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = body) => {
-    const me = new THREE.Mesh(geo, m);
-    me.position.set(x, y, z);
-    me.castShadow = true;
-    parent.add(me);
-    return me;
+  const byRole: Record<number, THREE.MeshStandardMaterial> = {
+    [HR.SKIN]: mk(0xe2a07a, 0.55),
+    [HR.TORSO]: mk(0x15161b, 0.72),
+    [HR.TRIM]: mk(0xf2f2f2, 0.6),
+    [HR.PANTS]: mk(0x101014, 0.8),
+    [HR.SHOE]: mk(0x0b0b0e, 0.35),
+    [HR.SOLE]: mk(0xd8d8d8, 0.6),
+    [HR.HAIR]: mk(0x2b1d14, 0.85),
+    [HR.EYE_W]: mk(0xf4f4f4, 0.2),
+    [HR.EYE_D]: mk(0x080606, 0.15),
+    [HR.MOUTH]: mk(0x4a1010, 0.5),
+    [HR.BROW]: mk(0x1d140e, 0.9),
+    [HR.SOCK]: mk(0x101014, 0.85),
+    [HR.CARD]: mk(0xffd400, 0.4),
+    [HR.METAL]: mk(0xd9dde4, 0.18, 1),
+    [HR.SLEEVE_U]: mk(0x15161b, 0.72),
+    [HR.SLEEVE_L]: mk(0xe2a07a, 0.55),
   };
-  // gambe, calzettoni, scarpe
-  for (const s of [-1, 1]) {
-    add(new THREE.CapsuleGeometry(0.13, 0.35, 4, 10), black, s * 0.17, 0.32, 0);
-    add(new THREE.CylinderGeometry(0.135, 0.135, 0.08, 12), white, s * 0.17, 0.42, 0);
-    add(new THREE.SphereGeometry(0.16, 12, 8).scale(1, 0.6, 1.5), black, s * 0.17, 0.06, 0.06);
+  for (const part of humanParts(1.7, "ref")) {
+    const pv = PIVOT[part.bone];
+    const m = new THREE.Mesh(part.geo.translate(-pv[0], -pv[1], -pv[2]), byRole[part.role] ?? byRole[HR.TORSO]);
+    m.castShadow = true;
+    bones[part.bone].add(m);
   }
-  // pancione con colletto bianco
-  add(new THREE.SphereGeometry(0.46, 24, 18).scale(1, 1.05, 0.9), black, 0, 0.98, 0);
-  add(new THREE.TorusGeometry(0.2, 0.05, 8, 20).rotateX(Math.PI / 2), white, 0, 1.42, 0);
-  // taschino col giallo
-  add(new THREE.BoxGeometry(0.14, 0.2, 0.03), yellow, -0.2, 1.12, 0.41).rotation.x = -0.25;
-  // testa pelata, baffoni, sopracciglia arrabbiate, occhi
-  const head = new THREE.Group();
-  head.position.set(0, 1.72, 0);
-  body.add(head);
-  add(new THREE.SphereGeometry(0.33, 24, 18), skin, 0, 0, 0, head);
-  add(new THREE.SphereGeometry(0.338, 20, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.3), mk(0x2b1d14, 0.6), 0, 0, 0, head);
-  for (const s of [-1, 1]) {
-    add(new THREE.SphereGeometry(0.06, 10, 8), white, s * 0.12, 0.06, 0.28, head);
-    add(new THREE.SphereGeometry(0.032, 8, 6), black, s * 0.12, 0.05, 0.33, head);
-    const brow = add(new THREE.BoxGeometry(0.16, 0.045, 0.05), black, s * 0.12, 0.16, 0.3, head);
-    brow.rotation.z = s * 0.4;
-    const st = add(new THREE.CapsuleGeometry(0.045, 0.12, 4, 8), mk(0x2b1d14, 0.6), s * 0.09, -0.1, 0.3, head);
-    st.rotation.z = s * 1.2;
-  }
-  add(new THREE.SphereGeometry(0.06, 10, 8), mk(0xe08870, 0.4), 0, -0.02, 0.33, head);
-  // fischietto
-  add(new THREE.CapsuleGeometry(0.035, 0.08, 4, 8).rotateX(Math.PI / 2), mk(0xc0c4cc, 0.15), 0, -0.19, 0.34, head);
-  // braccio destro col cartellino rosso
-  const armR = new THREE.Group();
-  armR.position.set(0.46, 1.32, 0);
-  body.add(armR);
-  add(new THREE.CapsuleGeometry(0.11, 0.42, 4, 10), black, 0.05, -0.28, 0, armR);
-  add(new THREE.SphereGeometry(0.11, 10, 8), skin, 0.06, -0.58, 0, armR);
-  const card = add(new THREE.BoxGeometry(0.22, 0.32, 0.03), red, 0.06, -0.8, 0.05, armR);
-  card.rotation.x = 0.2;
-  const armL = new THREE.Group();
-  armL.position.set(-0.46, 1.32, 0);
-  body.add(armL);
-  add(new THREE.CapsuleGeometry(0.11, 0.42, 4, 10), black, -0.05, -0.28, 0, armL);
-  add(new THREE.SphereGeometry(0.11, 10, 8), skin, -0.06, -0.58, 0, armL);
-  grp.scale.setScalar(3.6); // il modello guarda già verso +z, cioè verso la folla che arriva
-  return { grp, armR, armL, body, mats };
+  // cartellino rosso nella mano destra
+  const card = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.105, 0.008), mk(0xff1f2d, 0.3));
+  card.position.set(0.0, -0.27, -0.045);
+  card.rotation.x = -0.3;
+  card.castShadow = true;
+  bones[HB.FARM_R].add(card);
+  grp.scale.setScalar(5);
+  grp.rotation.y = Math.PI; // il modello guarda -z: lo giriamo verso la folla che arriva
+  return { grp, bones, mats };
 }
 
 export { STEP_D, STEP_H };

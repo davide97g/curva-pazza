@@ -6,6 +6,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { makeLevel, Run, autopilot, HALF, MAX, STEP_D, STEP_H, STEPS, opResult, isGood, sym, FRONT, type Ev, type LevelDef } from "./level";
 import { Fans, TEAMS } from "./fans";
+import { B as HB } from "./human";
 import { Fx } from "./fx";
 import { sky, pitch, stands, floodlights, track, gateView, obstacleView, updateObstacle, referee, FONT, type Crowd, type Track, type GateView, type ObsView, type Ref } from "./stadium";
 import { initAudio, toggleMute, isMuted, sfx, musicOn, setCrowd, roar, beat } from "./audio";
@@ -77,7 +78,8 @@ let baseFov = 50;
 // ---------- mondo fisso ----------
 scene.add(sky(), pitch(), floodlights());
 const fans = new Fans(MAX + 1100 + 500);
-scene.add(fans.mesh);
+scene.add(...fans.meshes);
+if (hasPad) fans.meshes[0].castShadow = false; // telefoni: ombre solo dai vicini
 const fx = new Fx(scene);
 
 // ---------- stato ----------
@@ -106,6 +108,7 @@ let trk: Track | null = null;
 let gates: GateView[] = [];
 let obs: ObsView[] = [];
 let ref: Ref | null = null;
+let titleRef: Ref | null = null;
 let levelGroup = new THREE.Group();
 scene.add(levelGroup);
 let milestones = new Set<number>();
@@ -165,7 +168,7 @@ function buildLevel(num: number, start = 1, isAttract = false) {
   camLook.set(0, 0.5, -8);
   clearLabels();
   $("lvl").textContent = `LIVELLO ${num}`;
-  if (isAttract || BOT) run.start();
+  if (BOT && !isAttract) run.start();
   $("start-hint").hidden = isAttract || BOT || state !== "play";
 }
 
@@ -282,7 +285,7 @@ function handle(e: Ev) {
       }
       break;
     case "bossHit":
-      if (bossHitFlash < 0.2) bossHitFlash = 1;
+      if (bossHitFlash <= 0 && Math.random() < 0.3) bossHitFlash = 1;
       if (loud) sfx.punch();
       fx.clash((Math.random() - 0.5) * 2.5, 1 + Math.random() * 3, -(lv.boss!.d - 0.4));
       break;
@@ -424,7 +427,8 @@ function place(el: HTMLElement, x: number, y: number, z: number): boolean {
 let shownN = -1;
 function updateLabels() {
   // la nostra folla
-  if (run.n > 0 && run.mode !== "won" && run.mode !== "stairs") {
+  if (state === "title") meLabel.hidden = true;
+  else if (run.n > 0 && run.mode !== "won" && run.mode !== "stairs") {
     const k = Math.sqrt(run.n);
     place(meLabel, run.cx, 2 + Math.min(1.4, k * 0.06), -(run.cd - FRONT[Math.max(1, run.n)] * 0.25));
   } else if (run.mode === "stairs" || run.mode === "won") {
@@ -474,6 +478,7 @@ function updateLabels() {
 const FLARES = [0, 9, 23, 41, 67, 101, 151, 211, 307, 421];
 let flareAcc = 0;
 function drawFans(dt: number, clock: number) {
+  fans.near.copy(camera.position);
   fans.begin();
   const r = run;
   const mode = r.mode;
@@ -496,7 +501,8 @@ function drawFans(dt: number, clock: number) {
       yaw = Math.PI;
       cheer = 1;
       runAmt = 0;
-    } else if (mode === "ready" || mode === "lost") cheer = 0.35;
+    } else if (state === "title") cheer = 1; // vetrina: tutti a tifare verso la camera
+    else if (mode === "ready" || mode === "lost") cheer = 0.35;
     else if (mode === "stairs") runAmt = 1;
     if (running && FLARES.includes(i)) cheer = 0.6;
     yaw += Math.sin(r.ph[i] * 0.5 + i) * 0.08 * runAmt;
@@ -551,29 +557,59 @@ function drawFans(dt: number, clock: number) {
 function animateRef(dt: number, clock: number) {
   if (!ref || !lv.boss) return;
   const b = lv.boss;
-  const fightingBoss = run.mode === "boss";
-  ref.body.position.y = Math.abs(Math.sin(clock * (fightingBoss ? 5 : 2))) * 0.06;
-  ref.armL.rotation.z = -0.3 - Math.sin(clock * 3) * 0.15;
-  // colpo di cartellino: alza e schiaccia
+  const bn = ref.bones;
+  const fighting = run.mode === "boss";
+  const close = b.d - run.cd < 45;
+  // respira, poi pesta i piedi quando la folla arriva
+  const st = fighting ? Math.sin(clock * 7) : 0;
+  bn[HB.ROOT].position.y = 0.62 + Math.abs(st) * 0.025 + Math.sin(clock * 2) * 0.004;
+  bn[HB.THIGH_L].rotation.x = Math.max(0, st) * 0.45;
+  bn[HB.SHIN_L].rotation.x = -Math.max(0, st) * 0.8;
+  bn[HB.THIGH_R].rotation.x = Math.max(0, -st) * 0.45;
+  bn[HB.SHIN_R].rotation.x = -Math.max(0, -st) * 0.8;
+  bn[HB.CHEST].rotation.x = -0.05 + Math.sin(clock * 2) * 0.02 + (fighting ? 0.12 : 0);
+  bn[HB.CHEST].rotation.y = Math.sin(clock * 1.1) * 0.12;
+  bn[HB.HEAD].rotation.y = Math.sin(clock * 0.9 + 1) * 0.25;
+  bn[HB.HEAD].rotation.x = close ? 0.18 : 0;
+  // sinistro: indica la folla (o mani sui fianchi da lontano)
+  bn[HB.UARM_L].rotation.set(close ? 1.45 + Math.sin(clock * 5) * 0.12 : 0.25, 0, close ? -0.15 : -0.55);
+  bn[HB.FARM_L].rotation.x = close ? 0.05 : 1.7;
+  // destro: cartellino rosso alzato, e quando picchia lo sbatte giù
   if (bossSlamAnim > 0) {
     bossSlamAnim = Math.max(0, bossSlamAnim - dt * 1.6);
     const p = 1 - bossSlamAnim;
-    ref.armR.rotation.x = p < 0.35 ? (-p / 0.35) * 2.8 : -2.8 + ((p - 0.35) / 0.65) * 3.6;
-  } else ref.armR.rotation.x = fightingBoss ? -0.4 + Math.sin(clock * 6) * 0.3 : Math.sin(clock * 1.5) * 0.1 - 2.6 * (b.d - run.cd < 40 ? 1 : 0);
-  ref.body.rotation.y = Math.sin(clock * 1.2) * 0.15;
+    bn[HB.UARM_R].rotation.x = p < 0.35 ? 1.2 + (p / 0.35) * 1.9 : 3.1 - ((p - 0.35) / 0.65) * 2.6;
+    bn[HB.FARM_R].rotation.x = p < 0.35 ? 0.9 : 0.15;
+    bn[HB.CHEST].rotation.x += p < 0.35 ? -0.1 : 0.25;
+  } else {
+    bn[HB.UARM_R].rotation.set(close ? 2.95 + Math.sin(clock * 3) * 0.08 : 0.25, 0, close ? 0.12 : 0.55);
+    bn[HB.FARM_R].rotation.x = close ? 0.1 : 1.7;
+  }
   // lampo quando lo colpiscono
   bossHitFlash = Math.max(0, bossHitFlash - dt * 14);
-  for (const m of ref.mats) m.emissive.setRGB(bossHitFlash * 0.35, bossHitFlash * 0.08, bossHitFlash * 0.08);
-  if (!b.dead) {
-    const shake = bossHitFlash * 0.08;
-    ref.grp.position.x = (Math.random() - 0.5) * shake;
-  }
+  for (const m of ref.mats) m.emissive.setRGB(bossHitFlash * 0.16, bossHitFlash * 0.03, bossHitFlash * 0.03);
+  if (!b.dead) ref.grp.position.x = (Math.random() - 0.5) * bossHitFlash * 0.08;
   if (bossFall > 0) {
     bossFall = Math.min(1, bossFall + dt * 1.2);
     ref.grp.rotation.x = -bossFall * bossFall * 1.55;
+    bn[HB.UARM_L].rotation.set(2.6, 0, -0.6);
+    bn[HB.UARM_R].rotation.set(2.6, 0, 0.6);
     ref.grp.position.z = -(b.d + 0.5) - bossFall * 2;
     if (bossFall === 1 && ref.grp.position.y > -9) ref.grp.position.y -= dt * 3;
   }
+}
+
+function animateTitleRef(clock: number) {
+  if (!titleRef || state !== "title") return;
+  const bn = titleRef.bones;
+  bn[HB.ROOT].position.y = 0.62 + Math.sin(clock * 2) * 0.006;
+  bn[HB.CHEST].rotation.set(0.05 + Math.sin(clock * 2) * 0.02, Math.sin(clock * 0.7) * 0.1, 0);
+  bn[HB.HEAD].rotation.set(0.12, Math.sin(clock * 0.9) * 0.2, 0);
+  // indica la curva col sinistro, cartellino rosso in alto col destro
+  bn[HB.UARM_L].rotation.set(1.35 + Math.sin(clock * 4) * 0.08, 0, -0.12);
+  bn[HB.FARM_L].rotation.x = 0.05;
+  bn[HB.UARM_R].rotation.set(2.9 + Math.sin(clock * 2.6) * 0.1, 0, 0.15);
+  bn[HB.FARM_R].rotation.x = 0.15;
 }
 
 // ---------- camera ----------
@@ -587,10 +623,10 @@ function placeCamera(dt: number) {
   const k = Math.sqrt(Math.max(1, r.n));
   const portrait = camera.aspect < 0.8;
   if (state === "title" && attract) {
-    // davanti alla folla, guarda indietro: si vedono le facce
-    const a = performance.now() * 0.00012;
-    wantPos.set(r.cx + Math.sin(a) * 6, 3.6 + k * 0.12, -(r.cd + 13 + k * 0.4));
-    wantLook.set(r.cx * 0.6, 1.1, -(r.cd - 2));
+    // vetrina: davanti alla curva ferma che tifa, l'arbitro alle spalle
+    const a = performance.now() * 0.00018;
+    wantPos.set(Math.sin(a) * 1.2, 1.35 + (portrait ? 1.0 : 0), -(r.cd + 4.6 + (portrait ? 3.6 : 0)));
+    wantLook.set(Math.sin(a) * 0.3, 1.05 + (portrait ? 0.3 : 0), -(r.cd - 4));
     if (r.mode === "stairs" || r.mode === "won") {
       const s = Math.max(0, r.topStep);
       wantPos.set(9, (s + 1) * STEP_H + 6, -(r.stairStart + s * STEP_D) + 14);
@@ -629,8 +665,10 @@ function placeCamera(dt: number) {
   }
   // il faro segue la folla: ombre nitide dove serve
   const cz = -r.cd;
-  sun.position.set(camLook.x + 10, 30, cz + 14);
-  sun.target.position.set(camLook.x, 0, cz - 6);
+  // nel titolo il faro sta davanti alla curva: facce illuminate
+  const front = state === "title" ? -1 : 1;
+  sun.position.set(camLook.x + 10, 30, cz + 14 * front);
+  sun.target.position.set(camLook.x, 0, cz - 6 * front);
   rim.position.set(0, 12, cz - 60);
   rim.target.position.set(0, 0, cz);
 }
@@ -707,7 +745,12 @@ function toTitle() {
   state = "title";
   show("title");
   applyTeamCss();
-  buildLevel(2, 40, true);
+  buildLevel(1, 36, true);
+  // vetrina: l'arbitro gigante alle spalle della curva, girato verso di noi
+  titleRef = referee();
+  titleRef.grp.rotation.y = -0.2;
+  titleRef.grp.position.set(3.4, 0, 11);
+  levelGroup.add(titleRef.grp);
   $("nick-input").setAttribute("value", scores.player().nick ?? "");
   ($("nick-input") as HTMLInputElement).value = scores.player().nick ?? "";
   void fillBoard("board-title-list", 5);
@@ -933,6 +976,9 @@ function changeTeam(d: number) {
   void el.offsetWidth;
   el.classList.add("swap");
   run.team = team;
+  // la curva cambia maglia di colpo: pop e coriandoli
+  for (let i = 0; i < run.n; i++) run.born[i] = run.t - 0.12 - Math.random() * 0.06;
+  fx.confettiBurst(0, 2.5, -run.cd, 140, [TEAMS[team].a, TEAMS[team].b, 0xffd23a], 0.9);
   if (crowd) scene.remove(crowd.obj);
   crowd = stands(team, lv.enemyTeam);
   scene.add(crowd.obj);
@@ -996,6 +1042,7 @@ function frame(now: number) {
   }
   for (const o of obs) updateObstacle(o);
   animateRef(pdt, clock);
+  animateTitleRef(clock);
   drawFans(pdt, clock);
   fx.update(pdt);
   fans.uniforms.uTime.value = clock;
