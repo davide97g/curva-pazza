@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { HALF, STEP_D, STEP_H, STEPS, STAIR_HALF, stepMult, sym, type LevelDef, type Gate, type Obstacle } from "./level";
 import { TEAMS } from "./fans";
-import { humanParts, PIVOT, PARENT, B as HB, R as HR } from "./human";
 
 // Stadio di notte: cielo, prato, spalti pieni (cartoncini animati nello shader), torri dei fari,
 // pista con i LED a bordo, porte di vetro, ostacoli, gradoni finali e l'arbitro gigante.
@@ -657,62 +656,14 @@ export function updateObstacle(v: ObsView) {
 }
 
 // ---------- l'arbitro gigante ----------
-// La stessa persona degli ultras (human.ts) con la divisa da arbitro, fatta di gruppi-osso animati in JS.
-export type Ref = { grp: THREE.Group; bones: THREE.Group[]; mats: THREE.MeshStandardMaterial[] };
+// La stessa persona degli ultras con la divisa nera e il cartellino: qui solo la trasformazione e le clip, lo
+// disegnano i tifosi istanziati (fans.pushRef).
+export type Ref = { grp: THREE.Group; a: string; ta: number; b: string; tb: number; blend: number; flash: number };
 export function referee(): Ref {
   const grp = new THREE.Group();
-  const bones = PIVOT.map(() => new THREE.Group());
-  bones.forEach((g, i) => {
-    const p = PIVOT[i];
-    const par = PARENT[i];
-    if (par < 0) {
-      g.position.set(p[0], p[1], p[2]);
-      grp.add(g);
-    } else {
-      const q = PIVOT[par];
-      g.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-      bones[par].add(g);
-    }
-  });
-  const mats: THREE.MeshStandardMaterial[] = [];
-  const mk = (c: number, rough: number, metal = 0) => {
-    const m = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal });
-    mats.push(m);
-    return m;
-  };
-  const byRole: Record<number, THREE.MeshStandardMaterial> = {
-    [HR.SKIN]: mk(0xe2a07a, 0.55),
-    [HR.TORSO]: mk(0x15161b, 0.72),
-    [HR.TRIM]: mk(0xf2f2f2, 0.6),
-    [HR.PANTS]: mk(0x101014, 0.8),
-    [HR.SHOE]: mk(0x0b0b0e, 0.35),
-    [HR.SOLE]: mk(0xd8d8d8, 0.6),
-    [HR.HAIR]: mk(0x2b1d14, 0.85),
-    [HR.EYE_W]: mk(0xf4f4f4, 0.2),
-    [HR.EYE_D]: mk(0x080606, 0.15),
-    [HR.MOUTH]: mk(0x4a1010, 0.5),
-    [HR.BROW]: mk(0x1d140e, 0.9),
-    [HR.SOCK]: mk(0x101014, 0.85),
-    [HR.CARD]: mk(0xffd400, 0.4),
-    [HR.METAL]: mk(0xd9dde4, 0.18, 1),
-    [HR.SLEEVE_U]: mk(0x15161b, 0.72),
-    [HR.SLEEVE_L]: mk(0xe2a07a, 0.55),
-  };
-  for (const part of humanParts(1.7, "ref")) {
-    const pv = PIVOT[part.bone];
-    const m = new THREE.Mesh(part.geo.translate(-pv[0], -pv[1], -pv[2]), byRole[part.role] ?? byRole[HR.TORSO]);
-    m.castShadow = true;
-    bones[part.bone].add(m);
-  }
-  // cartellino rosso nella mano destra
-  const card = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.105, 0.008), mk(0xff1f2d, 0.3));
-  card.position.set(0.0, -0.27, -0.045);
-  card.rotation.x = -0.3;
-  card.castShadow = true;
-  bones[HB.FARM_R].add(card);
   grp.scale.setScalar(5);
   grp.rotation.y = Math.PI; // il modello guarda -z: lo giriamo verso la folla che arriva
-  return { grp, bones, mats };
+  return { grp, a: "Idle_Loop", ta: 0, b: "Idle_Loop", tb: 0, blend: 0, flash: 0 };
 }
 
 export { STEP_D, STEP_H };

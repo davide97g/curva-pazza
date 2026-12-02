@@ -3,16 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "rm -rf dist && bun build src/main.ts --outfile dist/main.js --minify --target browser && bun -e \"const f='dist/index.html';await Bun.write(f,(await Bun.file('index.html').text()).replace('./main.js','./main.js?v='+Date.now()))\"",
+    "build": "rm -rf dist && bun build src/main.ts --outfile dist/main.js --minify --target browser && cp -R public/. dist/ && bun -e \"const f='dist/index.html';await Bun.write(f,(await Bun.file('index.html').text()).replace('./main.js','./main.js?v='+Date.now()))\"",
     "dev": "bun run build && bunx serve dist -l 5361",
     "check": "tsc --noEmit",
-    "sim": "bun tools/sim.ts"
+    "sim": "bun tools/sim.ts",
+    "people": "bun tools/prep-people.ts"
   },
   "dependencies": {
     "three": "0.170.0"
   },
   "devDependencies": {
     "@types/three": "0.170.0",
+    "meshoptimizer": "0.22.0",
     "typescript": "^7.0.2"
   }
 }

@@ -6,7 +6,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { makeLevel, Run, autopilot, HALF, MAX, STEP_D, STEP_H, STEPS, opResult, isGood, sym, FRONT, type Ev, type LevelDef } from "./level";
 import { Fans, TEAMS } from "./fans";
-import { B as HB } from "./human";
+import { loadPeople } from "./people";
 import { Fx } from "./fx";
 import { sky, pitch, stands, floodlights, track, gateView, obstacleView, updateObstacle, referee, FONT, type Crowd, type Track, type GateView, type ObsView, type Ref } from "./stadium";
 import { initAudio, toggleMute, isMuted, sfx, musicOn, setCrowd, roar, beat } from "./audio";
@@ -77,9 +77,15 @@ let baseFov = 50;
 
 // ---------- mondo fisso ----------
 scene.add(sky(), pitch(), floodlights());
-const fans = new Fans(MAX + 1100 + 500);
+const people = await loadPeople();
+const DUR: Record<string, number> = Object.fromEntries(people.clips.map((c) => [c.name, c.dur]));
+const loopT = (name: string, clock: number, speed = 1, off = 0) => {
+  const x = (clock * speed) / DUR[name] + off;
+  return x - Math.floor(x);
+};
+const fans = new Fans(people, MAX + 1100 + 500);
 scene.add(...fans.meshes);
-if (hasPad) fans.meshes[0].castShadow = false; // telefoni: ombre solo dai vicini
+if (hasPad) for (const m of fans.lowMeshes) m.castShadow = false; // telefoni: ombre solo dai vicini
 const fx = new Fx(scene);
 
 // ---------- stato ----------
@@ -477,9 +483,20 @@ function updateLabels() {
 // ---------- disegno degli omini ----------
 const FLARES = [0, 9, 23, 41, 67, 101, 151, 211, 307, 421];
 let flareAcc = 0;
+const CLIPS_DEBUG = qs.has("clips"); // ?clips: tutte le animazioni in griglia sul titolo
+const dbgM = new THREE.Matrix4();
 function drawFans(dt: number, clock: number) {
   fans.near.copy(camera.position);
   fans.begin();
+  if (CLIPS_DEBUG) {
+    people.clips.forEach((c, i) => {
+      const t = c.loop ? loopT(c.name, clock) : ((clock * 0.5) % 1.3) / 1.3;
+      dbgM.makeRotationY(0).setPosition(((i % 8) - 3.5) * 1.25, 0, -(run.cd - 5 + Math.floor(i / 8) * 3));
+      fans.pushRef(dbgM, c.name, t, c.name, t, 0, 0);
+    });
+    fans.end();
+    return;
+  }
   const r = run;
   const mode = r.mode;
   const running = mode === "run" || mode === "fight" || mode === "boss";
@@ -550,6 +567,12 @@ function drawFans(dt: number, clock: number) {
     const s = Math.min(1, g.life * 2.2);
     fans.pushTumble(g.x, g.y, g.z, g.rx, g.ry, g.rz, s, clock * 20, g.team, g.look, 0);
   }
+  // arbitri (partita e titolo)
+  for (const R of [ref, state === "title" ? titleRef : null]) {
+    if (!R || !R.grp.parent) continue;
+    R.grp.updateWorldMatrix(true, false);
+    fans.pushRef(R.grp.matrixWorld, R.a, R.ta, R.b, R.tb, R.blend, R.flash);
+  }
   fans.end();
 }
 
@@ -557,43 +580,29 @@ function drawFans(dt: number, clock: number) {
 function animateRef(dt: number, clock: number) {
   if (!ref || !lv.boss) return;
   const b = lv.boss;
-  const bn = ref.bones;
   const fighting = run.mode === "boss";
   const close = b.d - run.cd < 45;
-  // respira, poi pesta i piedi quando la folla arriva
-  const st = fighting ? Math.sin(clock * 7) : 0;
-  bn[HB.ROOT].position.y = 0.62 + Math.abs(st) * 0.025 + Math.sin(clock * 2) * 0.004;
-  bn[HB.THIGH_L].rotation.x = Math.max(0, st) * 0.45;
-  bn[HB.SHIN_L].rotation.x = -Math.max(0, st) * 0.8;
-  bn[HB.THIGH_R].rotation.x = Math.max(0, -st) * 0.45;
-  bn[HB.SHIN_R].rotation.x = -Math.max(0, -st) * 0.8;
-  bn[HB.CHEST].rotation.x = -0.05 + Math.sin(clock * 2) * 0.02 + (fighting ? 0.12 : 0);
-  bn[HB.CHEST].rotation.y = Math.sin(clock * 1.1) * 0.12;
-  bn[HB.HEAD].rotation.y = Math.sin(clock * 0.9 + 1) * 0.25;
-  bn[HB.HEAD].rotation.x = close ? 0.18 : 0;
-  // sinistro: indica la folla (o mani sui fianchi da lontano)
-  bn[HB.UARM_L].rotation.set(close ? 1.45 + Math.sin(clock * 5) * 0.12 : 0.25, 0, close ? -0.15 : -0.55);
-  bn[HB.FARM_L].rotation.x = close ? 0.05 : 1.7;
-  // destro: cartellino rosso alzato, e quando picchia lo sbatte giù
+  // da lontano aspetta, da vicino alza il cartellino; quando la folla lo picchia si agita
+  ref.a = fighting || close ? "Ref_Card" : "Idle_Loop";
+  ref.ta = loopT(ref.a, clock);
+  ref.blend = 0;
+  // sbatte giù il cartellino
   if (bossSlamAnim > 0) {
     bossSlamAnim = Math.max(0, bossSlamAnim - dt * 1.6);
     const p = 1 - bossSlamAnim;
-    bn[HB.UARM_R].rotation.x = p < 0.35 ? 1.2 + (p / 0.35) * 1.9 : 3.1 - ((p - 0.35) / 0.65) * 2.6;
-    bn[HB.FARM_R].rotation.x = p < 0.35 ? 0.9 : 0.15;
-    bn[HB.CHEST].rotation.x += p < 0.35 ? -0.1 : 0.25;
-  } else {
-    bn[HB.UARM_R].rotation.set(close ? 2.95 + Math.sin(clock * 3) * 0.08 : 0.25, 0, close ? 0.12 : 0.55);
-    bn[HB.FARM_R].rotation.x = close ? 0.1 : 1.7;
+    ref.b = "Ref_Slam";
+    ref.tb = p;
+    ref.blend = Math.min(1, p * 8, bossSlamAnim * 5);
   }
   // lampo quando lo colpiscono
   bossHitFlash = Math.max(0, bossHitFlash - dt * 14);
-  for (const m of ref.mats) m.emissive.setRGB(bossHitFlash * 0.16, bossHitFlash * 0.03, bossHitFlash * 0.03);
+  ref.flash = bossHitFlash * 0.3;
   if (!b.dead) ref.grp.position.x = (Math.random() - 0.5) * bossHitFlash * 0.08;
   if (bossFall > 0) {
-    bossFall = Math.min(1, bossFall + dt * 1.2);
-    ref.grp.rotation.x = -bossFall * bossFall * 1.55;
-    bn[HB.UARM_L].rotation.set(2.6, 0, -0.6);
-    bn[HB.UARM_R].rotation.set(2.6, 0, 0.6);
+    bossFall = Math.min(1, bossFall + dt * 0.8);
+    ref.b = "Death01";
+    ref.tb = bossFall;
+    ref.blend = Math.min(1, bossFall * 6);
     ref.grp.position.z = -(b.d + 0.5) - bossFall * 2;
     if (bossFall === 1 && ref.grp.position.y > -9) ref.grp.position.y -= dt * 3;
   }
@@ -601,15 +610,9 @@ function animateRef(dt: number, clock: number) {
 
 function animateTitleRef(clock: number) {
   if (!titleRef || state !== "title") return;
-  const bn = titleRef.bones;
-  bn[HB.ROOT].position.y = 0.62 + Math.sin(clock * 2) * 0.006;
-  bn[HB.CHEST].rotation.set(0.05 + Math.sin(clock * 2) * 0.02, Math.sin(clock * 0.7) * 0.1, 0);
-  bn[HB.HEAD].rotation.set(0.12, Math.sin(clock * 0.9) * 0.2, 0);
-  // indica la curva col sinistro, cartellino rosso in alto col destro
-  bn[HB.UARM_L].rotation.set(1.35 + Math.sin(clock * 4) * 0.08, 0, -0.12);
-  bn[HB.FARM_L].rotation.x = 0.05;
-  bn[HB.UARM_R].rotation.set(2.9 + Math.sin(clock * 2.6) * 0.1, 0, 0.15);
-  bn[HB.FARM_R].rotation.x = 0.15;
+  titleRef.a = "Ref_Card";
+  titleRef.ta = loopT(titleRef.a, clock);
+  titleRef.blend = 0;
 }
 
 // ---------- camera ----------

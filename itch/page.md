@@ -22,7 +22,7 @@ Pagina: https://davide97g.itch.io/curva-pazza (edit https://itch.io/game/edit/55
 **Tags**: runner, crowd, football, math, 3d, arcade, casual, touch-friendly, singleplayer, italian
 
 **AI disclosure**: Yes → Graphics, Sounds, Text & Dialog, Code. Statement:
-"Codice, persone e stadio in 3D, musica ed effetti (tutti generati nel codice, nel browser) e testi scritti con Claude (Anthropic), guidato e rivisto da me."
+"Codice, stadio, musica ed effetti (generati nel codice, nel browser) e testi scritti con Claude (Anthropic), guidato e rivisto da me. Persone e animazioni: modelli CC0 di Quaternius."
 
 **Description** (HTML per l'editor di itch)
 
@@ -40,7 +40,7 @@ Pagina: https://davide97g.itch.io/curva-pazza (edit https://itch.io/game/edit/55
 <h2>Comandi</h2>
 <p>Mouse, oppure ← → (A D) per spostare la curva. M audio, P pausa.<br>Da telefono: trascina il cursore nella barra sotto lo stadio.</p>
 
-<p>Tifosi, stadio, musica ed effetti sono generati nel codice.</p>
+<p>Stadio, musica ed effetti sono generati nel codice. Persone e animazioni: modelli CC0 di Quaternius.</p>
 
 <hr>
 <p><em>One of the "Videogames of my childhood" games. A crowd runner with ultras in a night stadium: pick the right math gate (from 3+4 to 2⁶−7×8), dodge turnstiles, crush rival crowds, topple the giant referee, climb the multiplier stairs. Mouse, keys or touch.</em></p>
