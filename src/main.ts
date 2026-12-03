@@ -839,7 +839,7 @@ async function fillBoard(id: string, limit: number) {
     el.innerHTML = `<li class="empty">ancora nessuno: sii il primo</li>`;
     return;
   }
-  el.innerHTML = b.rows.map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.rank}</span><em>${r.me ? "TU" : "#" + r.tag}</em><b>${r.score.toLocaleString("it-IT")}</b></li>`).join("");
+  el.innerHTML = b.rows.map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.rank}</span><em>${r.me ? "TU" : scores.esc(scores.shownName(r))}</em><b>${r.score.toLocaleString("it-IT")}</b></li>`).join("");
   if (b.me && !b.rows.some((r) => r.me) && b.me.rank)
     el.innerHTML += `<li class="me"><span>${b.me.rank}</span><em>TU</em><b>${b.me.score.toLocaleString("it-IT")}</b></li>`;
 }

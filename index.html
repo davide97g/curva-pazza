@@ -217,7 +217,7 @@
       .board { list-style: none; margin: 6px 0 0; padding: 0; font-weight: 900; font-size: 14px; min-width: 170px; }
       .board li { display: grid; grid-template-columns: 2em 1fr auto; gap: 8px; padding: 2px 0; text-align: left; }
       .board li span { opacity: 0.55; }
-      .board li em { font-style: normal; }
+      .board li em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .board li.me { color: #c2183c; }
       .board li.empty { display: block; opacity: 0.6; font-size: 12px; text-align: center; }
       .board-head { font-family: "Lilita One", sans-serif; font-size: 16px; letter-spacing: 0.04em; }
@@ -311,7 +311,7 @@
           <button id="play" class="big" type="button">GIOCA</button>
         </form>
         <p class="hint chip" id="how">Mouse o ← → (A D) per spostare la curva · Scegli le porte giuste</p>
-        <p class="small chip">Il nick lo vede solo Davide, la classifica pubblica è anonima.</p>
+        <p class="small chip">Il nick compare in classifica.</p>
       </div>
       <div id="title-board" class="panel">
         <div class="board-head">CLASSIFICA</div>

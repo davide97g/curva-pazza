@@ -1,7 +1,7 @@
 // Classifica online: niente login, solo un nick (anche nessuno).
 // L'id segreto vive in localStorage ("vg-player", condiviso da tutti i giochi della sfida):
 // ai giochi dopo il nick è già pronto, e rinominarsi si porta dietro tutti i punteggi.
-// La classifica pubblica è anonima: tag di 4 caratteri, e "TU" per chi gioca.
+// In classifica compare il nick; chi non l'ha messo è "anonimo #TAG" (mai l'id), e "TU" per chi gioca.
 const GAME = "curva-pazza";
 const API =
   location.hostname === "videogiochi.davideghiotto.it"
@@ -13,8 +13,19 @@ const KEY = "vg-player";
 const PENDING = `vg-pending-${GAME}`;
 
 export type Player = { id: string; nick: string | null };
-export type Row = { rank: number; tag: string; score: number; floor: number; me?: boolean };
-export type Board = { rows: Row[]; total: number; me: { tag: string; score: number; rank: number | null } | null };
+export type Row = { rank: number; tag: string; name: string | null; score: number; floor: number; me?: boolean };
+export type Board = {
+  rows: Row[];
+  total: number;
+  me: { tag: string; name: string | null; score: number; rank: number | null } | null;
+  // chi sta subito sopra di te
+  next: { tag: string; name: string | null; score: number; rank: number } | null;
+};
+
+// Nome mostrato: il nick, altrimenti "anonimo #TAG".
+export const shownName = (r: { tag: string; name: string | null }) => r.name?.trim() || `anonimo #${r.tag}`;
+// Per innerHTML: il nick è testo, mai HTML.
+export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function uuid(): string {
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -102,6 +113,7 @@ export async function board(limit = 5): Promise<Board | null> {
     const r = await fetch(`${API}/leaderboard/${GAME}?limit=${limit}&player=${player().id}`);
     if (!r.ok) return null;
     const b = (await r.json()) as Board;
+    b.next ??= null;
     for (const row of b.rows) row.me = !!b.me && row.tag === b.me.tag;
     return b;
   } catch {

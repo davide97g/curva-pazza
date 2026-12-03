@@ -35,7 +35,7 @@ Pagina: https://davide97g.itch.io/curva-pazza (edit https://itch.io/game/edit/55
 <p>Otto squadre inventate, migliaia di tifosi con facce, sciarpe, vestiti e cori diversi. Il coro cresce con la curva.</p>
 
 <h2>Classifica</h2>
-<p>Prima di giocare scegli un nick (o lascialo vuoto). La classifica pubblica è anonima, il nick lo vedo solo io.</p>
+<p>Prima di giocare scegli un nick (o lascialo vuoto): il nick compare in classifica, senza nick sei "anonimo #TAG".</p>
 
 <h2>Comandi</h2>
 <p>Mouse, oppure ← → (A D) per spostare la curva. M audio, P pausa.<br>Da telefono: trascina il cursore nella barra sotto lo stadio.</p>
